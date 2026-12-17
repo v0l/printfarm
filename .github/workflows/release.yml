@@ -41,8 +41,16 @@ jobs:
         shell: bash
         run: |
           name=printfarm-${{ matrix.target }}
+          if [[ "${{ runner.os }}" == Linux ]]; then
+            version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "printfarm") | .version')
+            name=printfarm-v${version}-${{ matrix.target }}
+          fi
           mkdir -p "dist/$name"
           cp README.md "dist/$name/"
+          if [[ "${{ runner.os }}" == Linux ]]; then
+            cp LICENSE packaging/linux/printfarm.desktop "dist/$name/"
+            cp assets/icon-256.png "dist/$name/printfarm.png"
+          fi
           cd dist
           if [[ "${{ matrix.target }}" == *windows* ]]; then
             cp "../target/${{ matrix.target }}/release/printfarm.exe" "$name/"
@@ -53,6 +61,22 @@ jobs:
             tar czf "$name.tar.gz" "$name"
             shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
           fi
+      - name: install cargo-deb
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb
+      - name: deb
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "printfarm") | .version')
+          cargo deb -p printfarm \
+            --target ${{ matrix.target }} \
+            --no-build \
+            --deb-version "${version}" \
+            --output "dist/printfarm-v${version}-${{ matrix.target }}.deb"
       - name: app bundle
         if: runner.os == 'macOS'
         shell: bash
@@ -90,6 +114,7 @@ jobs:
           if-no-files-found: error
           path: |
             dist/*.tar.gz
+            dist/*.deb
             dist/*.zip
             dist/*.dmg
             dist/*.msi
@@ -124,3 +149,18 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --notes-file notes.md
+      - uses: v0l/apt-publish@v1
+        if: ${{ !contains(github.ref_name, '-rc') }}
+        with:
+          project: printfarm
+          debs: dist/*.deb
+          user: ${{ secrets.APT_API_USER }}
+          password: ${{ secrets.APT_API_PASSWORD }}
+      - uses: v0l/aur-publish@v1
+        if: ${{ !contains(github.ref_name, '-rc') }}
+        with:
+          package: printfarm-bin
+          template: packaging/aur/PKGBUILD.in
+          x86_64-url: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/printfarm-${{ github.ref_name }}-x86_64-unknown-linux-gnu.tar.gz
+          aarch64-url: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/printfarm-${{ github.ref_name }}-aarch64-unknown-linux-gnu.tar.gz
+          ssh-key: ${{ secrets.AUR_SSH_KEY }}
