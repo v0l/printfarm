@@ -752,7 +752,7 @@ mod tests {
         let first = &built.scene.surfaces[0];
         let second = &built.scene.surfaces[1];
         assert_eq!(first.positions.len(), 36 + 5 * 3);
-        assert_eq!(second.positions.len(), 36 + 0);
+        assert_eq!(second.positions.len(), 36);
         let last = &built.scene.surfaces[3];
         assert_eq!(last.positions.len(), 36 + 5 * 3);
     }

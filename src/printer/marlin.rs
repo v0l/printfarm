@@ -745,13 +745,12 @@ impl Marlin {
     }
 
     fn expire_heating(&mut self) {
-        if self.status.activity == Some("heating") {
-            if let Some(at) = self.last_heating
-                && at.elapsed() > HEAT_EXPIRY
-            {
-                self.status.activity = None;
-                self.last_heating = None;
-            }
+        if self.status.activity == Some("heating")
+            && let Some(at) = self.last_heating
+            && at.elapsed() > HEAT_EXPIRY
+        {
+            self.status.activity = None;
+            self.last_heating = None;
         }
     }
 

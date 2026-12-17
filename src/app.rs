@@ -971,9 +971,8 @@ impl App {
                             }
                         }
                         State::Fault => {
-                            if ui.add(Key::new("reconnect").outline(VALUE)).clicked() {
-                                acts.push(Act::Reconnect(i));
-                            }
+                            let clicked = ui.add(Key::new("reconnect").outline(VALUE)).clicked();
+                            acts.extend(clicked.then_some(Act::Reconnect(i)));
                         }
                         _ => {}
                     }
