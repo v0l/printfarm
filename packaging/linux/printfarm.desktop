@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=printfarm
+GenericName=3D Printer Manager
+Comment=One window for every 3D printer: state, temperatures, progress, camera, job queue and history
+Exec=printfarm %f
+Icon=printfarm
+Terminal=false
+Categories=Utility;Graphics;Engineering;
+MimeType=text/x.gcode;
+Keywords=3dprinter;gcode;

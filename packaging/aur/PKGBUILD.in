@@ -1,0 +1,34 @@
+pkgname=printfarm-bin
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc='One window for every 3D printer: state, temperatures, progress, camera, job queue and history'
+arch=('x86_64' 'aarch64')
+url='https://github.com/v0l/printfarm'
+license=('GPL-3.0-or-later')
+depends=('gcc-libs' 'systemd-libs' 'libxkbcommon' 'wayland' 'libglvnd' 'vulkan-icd-loader')
+provides=('printfarm')
+conflicts=('printfarm')
+options=('!debug')
+_asset=printfarm-v$pkgver
+source_x86_64=("$_asset-x86_64-unknown-linux-gnu.tar.gz::https://github.com/v0l/printfarm/releases/download/v$pkgver/$_asset-x86_64-unknown-linux-gnu.tar.gz")
+source_aarch64=("$_asset-aarch64-unknown-linux-gnu.tar.gz::https://github.com/v0l/printfarm/releases/download/v$pkgver/$_asset-aarch64-unknown-linux-gnu.tar.gz")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+    cd "$srcdir/$_asset-$CARCH-unknown-linux-gnu"
+    for bin in printfarm; do
+        install -Dm755 "$bin" "$pkgdir/usr/bin/$bin"
+    done
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    for desktop in *.desktop; do
+        if [ -e "$desktop" ]; then
+            install -Dm644 "$desktop" "$pkgdir/usr/share/applications/$desktop"
+        fi
+    done
+    for icon in *.png; do
+        if [ -e "$icon" ]; then
+            install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/256x256/apps/$icon"
+        fi
+    done
+}
