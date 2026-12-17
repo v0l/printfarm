@@ -45,3 +45,18 @@ lto = "thin"
 
 [profile.dev]
 opt-level = 1
+
+[package.metadata.deb]
+name = "printfarm"
+section = "utils"
+priority = "optional"
+depends = "$auto"
+maintainer = "v0l <kieran@harkin.me>"
+extended-description = "Watches every 3D printer in one window, with a G-code queue and a layer by layer view."
+assets = [
+    ["target/release/printfarm", "usr/bin/", "755"],
+    ["packaging/linux/printfarm.desktop", "usr/share/applications/", "644"],
+    ["assets/icon.svg", "usr/share/icons/hicolor/scalable/apps/printfarm.svg", "644"],
+    ["assets/icon-256.png", "usr/share/icons/hicolor/256x256/apps/printfarm.png", "644"],
+    ["LICENSE", "usr/share/doc/printfarm/copyright", "644"],
+]
