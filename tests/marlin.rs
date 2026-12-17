@@ -7,8 +7,12 @@ use serialport::{SerialPort, TTYPort};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
+static JOBS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn job(id: u64, name: &str, body: &str) -> Job {
-    let dir = std::env::temp_dir().join(format!("printfarm-marlin-{}-{name}", std::process::id()));
+    let unique = JOBS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir()
+        .join(format!("printfarm-marlin-{}-{unique}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path: PathBuf = dir.join(format!("{name}.gcode"));
     std::fs::write(&path, body).unwrap();
@@ -123,12 +127,11 @@ fn copies_the_file_to_the_card_and_prints_it_from_there() {
     m.start(job(7, "order", &body)).unwrap();
     let mut ev = Vec::new();
     until(&mut m, &mut ev, "the copy", |_, ev| on_printer(ev));
-    assert_eq!(b.sim.seen.lock().unwrap().resends, 1);
-    {
-        let card = b.sim.card.lock().unwrap();
-        let file = card.files.get(&sd_name(7)).expect("file on the card");
-        assert_eq!(String::from_utf8_lossy(file), commands(&body));
-    }
+    let resends = b.sim.seen.lock().unwrap().resends;
+    assert_eq!(resends, 1);
+    let file = b.sim.card.lock().unwrap().files.get(&sd_name(7)).cloned();
+    let file = file.expect("file on the card");
+    assert_eq!(String::from_utf8_lossy(&file), commands(&body));
     until(&mut m, &mut ev, "progress from the card", |m, _| {
         m.status().state() == State::Printing
             && m.status().progress.as_ref().is_some_and(|p| p.done > 0 && !p.sending)
