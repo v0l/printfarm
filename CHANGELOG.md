@@ -6,6 +6,14 @@ All notable changes to printfarm are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-23
+
+### Fixed
+- printfarm starts again on a clean Arch install: the AUR package now depends on the window libraries it loads at run time.
+
+### Added
+- Linux packages: a `.deb` and an AUR package, built from every release, with a desktop entry and icons.
+
 ## [0.2.3] - 2026-11-25
 
 ### Changed
