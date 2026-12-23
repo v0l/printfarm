@@ -48,7 +48,7 @@ jobs:
           mkdir -p "dist/$name"
           cp README.md "dist/$name/"
           if [[ "${{ runner.os }}" == Linux ]]; then
-            cp LICENSE packaging/linux/printfarm.desktop "dist/$name/"
+            cp LICENSE packaging/linux/printfarm.desktop packaging/linux/60-printfarm.rules "dist/$name/"
             cp assets/icon-256.png "dist/$name/printfarm.png"
           fi
           cd dist

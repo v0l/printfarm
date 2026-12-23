@@ -32,6 +32,10 @@ Grab a build for Linux, macOS or Windows from the
 [releases page](https://github.com/v0l/printfarm/releases), or install it from the
 [bench suite](https://github.com/v0l/bench-suite).
 
+### Linux
+
+Marlin printers on a USB serial adapter (FTDI, CH340, CP210x and CDC ACM boards) need no group or root: [`packaging/linux/60-printfarm.rules`](packaging/linux/60-printfarm.rules) tags every tty the app talks to `uaccess`, so the logged in user gets the port. The `.deb` installs it to `/usr/lib/udev/rules.d/` and the `.tar.gz` carries the file: copy it there and run `sudo udevadm control --reload && sudo udevadm trigger`, then replug the cable. `cargo test --test udev_rules` checks the file with `udevadm verify`.
+
 Click "add printer", pick the port and press "detect". To try it without a printer:
 
 ```sh

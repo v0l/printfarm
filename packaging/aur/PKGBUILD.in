@@ -21,6 +21,7 @@ package() {
         install -Dm755 "$bin" "$pkgdir/usr/bin/$bin"
     done
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 60-printfarm.rules "$pkgdir/usr/lib/udev/rules.d/60-printfarm.rules"
     for desktop in *.desktop; do
         if [ -e "$desktop" ]; then
             install -Dm644 "$desktop" "$pkgdir/usr/share/applications/$desktop"
