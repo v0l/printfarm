@@ -5,6 +5,7 @@ pub mod config;
 pub mod demo;
 pub mod farm;
 pub mod gcode;
+pub mod logging;
 pub mod printer;
 pub mod removable;
 pub mod station;

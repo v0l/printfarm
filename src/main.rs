@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use printfarm::logging::{self, LevelFilter};
 use printfarm::printer::marlin;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -24,11 +25,55 @@ enum Command {
         #[arg(long, default_value_t = 12)]
         printers: usize,
     },
+    Log {
+        #[arg(long, short, default_value_t = 40)]
+        lines: usize,
+        #[arg(long)]
+        path: bool,
+        #[arg(long)]
+        level: Option<LevelFilter>,
+    },
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let result = match cli.command {
+    if let Some(Command::Log { lines, path, level }) = &cli.command {
+        if let Some(filter) = level {
+            match logging::store_level(*filter) {
+                Ok(p) => println!("log level set to {filter} in {}", p.display()),
+                Err(e) => {
+                    eprintln!("printfarm: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+            return ExitCode::SUCCESS;
+        }
+        if *path {
+            println!("{}", logging::log_path().display());
+            return ExitCode::SUCCESS;
+        }
+        if let Err(e) = logging::init() {
+            eprintln!("printfarm: {e}");
+            return ExitCode::FAILURE;
+        }
+        println!("{}", logging::tail(*lines));
+        logging::shutdown();
+        return ExitCode::SUCCESS;
+    }
+    logging::install_crash_hook();
+    let mut startup_error = None;
+    let config = printfarm::config::Config::load(&printfarm::config::config_path()).unwrap_or_else(|e| {
+        startup_error = Some(e);
+        printfarm::config::Config::default()
+    });
+    if let Err(e) = logging::init() {
+        eprintln!("printfarm: {e}");
+    }
+    if let Some(e) = &startup_error {
+        log::error!("config: {e}");
+    }
+    logging::startup(&config);
+    let cli_result = match cli.command {
         None => printfarm::app::run(cli.files).map_err(|e| e.to_string()),
         Some(Command::Ports) => {
             for p in marlin::ports() {
@@ -63,11 +108,18 @@ fn main() -> ExitCode {
                 }
             })
         }
+        Some(Command::Log { .. }) => Ok(()),
     };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
+    match cli_result {
+        Ok(()) => {
+            logging::shutdown();
+            ExitCode::SUCCESS
+        }
         Err(e) => {
+            log::error!("{e}");
+            logging::flush();
             eprintln!("printfarm: {e}");
+            logging::shutdown();
             ExitCode::FAILURE
         }
     }
