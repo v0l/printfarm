@@ -88,9 +88,23 @@ pub fn redact(text: &str) -> String {
         if i > 0 {
             out.push(' ');
         }
-        let Some((name, value)) = word.split_once(['=', ':']) else {
-            out.push_str(word);
+        if let Some((scheme, rest)) = word.split_once("://")
+            && let Some((userinfo, host)) = rest.rsplit_once('@')
+        {
+            let user = userinfo.split_once(':').map(|(u, _)| u).unwrap_or(userinfo);
+            out.push_str(scheme);
+            out.push_str("://");
+            out.push_str(user);
+            out.push_str(":<redacted>@");
+            out.push_str(host);
             continue;
+        }
+        let (name, sep, value) = match word.find(['=', ':']) {
+            Some(i) => (&word[..i], &word[i..i + 1], &word[i + 1..]),
+            None => {
+                out.push_str(word);
+                continue;
+            }
         };
         let lower = name.to_lowercase();
         let secret = matches!(
@@ -110,7 +124,7 @@ pub fn redact(text: &str) -> String {
                 | "private_key"
         );
         out.push_str(name);
-        out.push('=');
+        out.push_str(sep);
         out.push_str(if secret { "<redacted>" } else { value });
     }
     out

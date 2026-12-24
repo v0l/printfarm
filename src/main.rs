@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use printfarm::config::Config;
 use printfarm::logging::{self, LevelFilter};
 use printfarm::printer::marlin;
 use std::path::PathBuf;
@@ -38,33 +39,22 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     if let Some(Command::Log { lines, path, level }) = &cli.command {
-        if let Some(filter) = level {
-            match logging::store_level(*filter) {
-                Ok(p) => println!("log level set to {filter} in {}", p.display()),
-                Err(e) => {
-                    eprintln!("printfarm: {e}");
-                    return ExitCode::FAILURE;
-                }
-            }
-            return ExitCode::SUCCESS;
-        }
-        if *path {
-            println!("{}", logging::log_path().display());
-            return ExitCode::SUCCESS;
-        }
-        if let Err(e) = logging::init() {
-            eprintln!("printfarm: {e}");
-            return ExitCode::FAILURE;
-        }
-        println!("{}", logging::tail(*lines));
-        logging::shutdown();
-        return ExitCode::SUCCESS;
+        return run_log(*lines, *path, *level);
     }
     logging::install_crash_hook();
+    if let Some(Command::Demo { printers }) = cli.command {
+        return match demo(printers) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("printfarm: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let mut startup_error = None;
-    let config = printfarm::config::Config::load(&printfarm::config::config_path()).unwrap_or_else(|e| {
+    let config = Config::load(&printfarm::config::config_path()).unwrap_or_else(|e| {
         startup_error = Some(e);
-        printfarm::config::Config::default()
+        Config::default()
     });
     if let Err(e) = logging::init() {
         eprintln!("printfarm: {e}");
@@ -73,7 +63,7 @@ fn main() -> ExitCode {
         log::error!("config: {e}");
     }
     logging::startup(&config);
-    let cli_result = match cli.command {
+    let result = match cli.command {
         None => printfarm::app::run(cli.files).map_err(|e| e.to_string()),
         Some(Command::Ports) => {
             for p in marlin::ports() {
@@ -86,13 +76,6 @@ fn main() -> ExitCode {
             println!("firmware  {}", d.firmware.unwrap_or_else(|| "-".into()));
             println!("machine   {}", d.machine.unwrap_or_else(|| "-".into()));
         }),
-        Some(Command::Demo { printers }) => {
-            #[cfg(unix)]
-            let r = printfarm::demo::run(printers);
-            #[cfg(not(unix))]
-            let r = Err(format!("the demo farm needs a Unix system ({printers} printers)"));
-            r
-        }
         Some(Command::Info { file }) => {
             printfarm::gcode::scan(&file).map_err(|e| format!("{}: {e}", file.display())).map(|m| {
                 println!("commands  {}", m.commands);
@@ -108,9 +91,9 @@ fn main() -> ExitCode {
                 }
             })
         }
-        Some(Command::Log { .. }) => Ok(()),
+        Some(Command::Demo { .. }) | Some(Command::Log { .. }) => Ok(()),
     };
-    match cli_result {
+    match result {
         Ok(()) => {
             logging::shutdown();
             ExitCode::SUCCESS
@@ -123,4 +106,38 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn run_log(lines: usize, path: bool, level: Option<LevelFilter>) -> ExitCode {
+    if let Some(filter) = level {
+        return match logging::store_level(filter) {
+            Ok(p) => {
+                println!("log level set to {filter} in {}", p.display());
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("printfarm: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if path {
+        println!("{}", logging::log_path().display());
+        return ExitCode::SUCCESS;
+    }
+    if let Err(e) = logging::init() {
+        eprintln!("printfarm: {e}");
+        return ExitCode::FAILURE;
+    }
+    println!("{}", logging::tail(lines));
+    logging::shutdown();
+    ExitCode::SUCCESS
+}
+
+fn demo(printers: usize) -> Result<(), String> {
+    #[cfg(unix)]
+    let r = printfarm::demo::run(printers);
+    #[cfg(not(unix))]
+    let r = Err(format!("the demo farm needs a Unix system ({printers} printers)"));
+    r
 }

@@ -254,8 +254,14 @@ pub fn run(printers: usize) -> Result<(), String> {
     let dir = std::env::temp_dir().join(format!("printfarm-demo-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("gcode")).map_err(|e| format!("{}: {e}", dir.display()))?;
     unsafe { std::env::set_var("PRINTFARM_HOME", &dir) };
+    crate::logging::shutdown();
+    if let Err(e) = crate::logging::init() {
+        eprintln!("printfarm: {e}");
+    }
     let result = match build(&dir, printers) {
         Ok(farm) => {
+            crate::logging::startup(&Config::load(&config::config_path()).unwrap_or_default());
+            log::info!("demo farm in {}", dir.display());
             eprintln!("demo farm in {}", dir.display());
             let shown = crate::app::run(Vec::new()).map_err(|e| e.to_string());
             drop(farm);
@@ -264,5 +270,6 @@ pub fn run(printers: usize) -> Result<(), String> {
         Err(e) => Err(e),
     };
     let _ = std::fs::remove_dir_all(&dir);
+    crate::logging::shutdown();
     result
 }

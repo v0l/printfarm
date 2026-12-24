@@ -180,6 +180,7 @@ impl Marlin {
         self.last_heating = None;
         self.poked = false;
         self.status.state = Some(State::Connecting);
+        log::info!("connect {} attached", self.where_());
         self.status.detail = format!("waiting for Marlin on {}", self.where_());
         self.status.heaters.clear();
         self.status.leveling = Default::default();
@@ -203,6 +204,7 @@ impl Marlin {
         match open(&self.path, self.baud) {
             Ok(link) => self.attach(link),
             Err(e) => {
+                log::warn!("connect {} failed: {e}", self.where_());
                 self.status.state = Some(State::Offline);
                 self.status.detail = e;
                 self.retry_at = Instant::now() + RETRY_AFTER;
@@ -211,6 +213,11 @@ impl Marlin {
     }
 
     fn lost(&mut self, why: String, events: &mut Vec<Event>) {
+        log::warn!(
+            "disconnect {} after {}: {why}",
+            self.where_(),
+            crate::app::hms(self.attached_at.elapsed())
+        );
         self.link = None;
         if self.job.as_ref().is_some_and(Running::uploading) {
             self.interrupt("the printer went away while it was being sent", events);
@@ -589,7 +596,11 @@ impl Marlin {
     }
 
     fn on_printer(&mut self, events: &mut Vec<Event>) {
+        let where_ = self.where_();
         let Some(run) = self.job.as_mut() else { return };
+        let took = SystemTime::now().duration_since(run.progress.started).unwrap_or_default();
+        let name = run.progress.job.name.clone();
+        let id = run.progress.job.id;
         run.phase = Phase::OnPrinter;
         let p = &mut run.progress;
         p.sending = false;
@@ -602,11 +613,19 @@ impl Marlin {
         self.status.progress = Some(run.progress.clone());
         self.manual.push_back(Queued::Plain(format!("M23 {file}")));
         self.manual.push_back(Queued::Plain("M24".into()));
+        log::info!(
+            "upload {name} id {id} on {where_} finished in {}, printing from the card",
+            crate::app::hms(took)
+        );
         events.push(Event::OnPrinter(run.progress.job.clone()));
     }
 
     fn begin_from_card(&mut self, events: &mut Vec<Event>) {
+        let where_ = self.where_();
         let Some(run) = self.job.as_mut() else { return };
+        let name = run.progress.job.name.clone();
+        let id = run.progress.job.id;
+        log::info!("job start {name} id {id} on {where_} already on the card");
         run.phase = Phase::OnPrinter;
         run.progress.started = SystemTime::now();
         self.status.progress = Some(run.progress.clone());
@@ -632,6 +651,12 @@ impl Marlin {
 
     fn interrupt(&mut self, why: &str, events: &mut Vec<Event>) {
         if let Some(run) = self.job.take() {
+            log::warn!(
+                "job interrupted {} id {} on {}: {why}",
+                run.progress.job.name,
+                run.progress.job.id,
+                self.where_()
+            );
             if !run.card {
                 self.cleanup.push(run.file);
             }
@@ -645,6 +670,16 @@ impl Marlin {
 
     fn end_job(&mut self, outcome: Outcome, reason: &str, events: &mut Vec<Event>) {
         if let Some(run) = self.job.take() {
+            let name = run.progress.job.name.clone();
+            let id = run.progress.job.id;
+            log::info!(
+                "job end {name} id {id} on {} {} after {}, reason: {reason:?}",
+                self.where_(),
+                outcome.label(),
+                crate::app::hms(
+                    SystemTime::now().duration_since(run.progress.started).unwrap_or_default()
+                ),
+            );
             if !run.uploading() && !run.card {
                 self.manual.push_back(Queued::Plain(format!("M30 {}", run.file)));
             }
@@ -863,6 +898,12 @@ impl Printer for Marlin {
         }
         if let Some(name) = job.card.clone() {
             let (layers, bytes) = gcode::upload_layers(&job.path).unwrap_or_default();
+            log::info!(
+                "job start {} id {} on {} from the card as {name}",
+                job.name,
+                job.id,
+                self.where_()
+            );
             let progress = Progress {
                 job,
                 done: 0,
@@ -908,13 +949,19 @@ impl Printer for Marlin {
         self.manual.push_back(Queued::Kinded(format!("M28 {name}"), Kind::Open));
         self.job = Some(Running {
             progress,
-            file: name,
+            file: name.clone(),
             phase: Phase::Opening(BufReader::with_capacity(1 << 16, file)),
             layers,
             bytes: total,
             card: false,
         });
         self.status.state = Some(State::Printing);
+        log::info!(
+            "job start {} id {} on {} upload {name} {total} bytes",
+            self.job.as_ref().map(|r| r.progress.job.name.clone()).unwrap_or_default(),
+            self.job.as_ref().map(|r| r.progress.job.id).unwrap_or_default(),
+            self.where_()
+        );
         Ok(())
     }
 

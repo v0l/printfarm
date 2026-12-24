@@ -204,10 +204,12 @@ impl App {
         let history_path = farm::history_path();
         let mut notice = None;
         let config = Config::load(&config_path).unwrap_or_else(|e| {
+            log::error!("config: {e}");
             notice = Some((false, e));
             Config::default()
         });
         let queue = Queue::load(&queue_path).unwrap_or_else(|e| {
+            log::error!("queue: {e}");
             notice = Some((false, e));
             Queue::default()
         });
@@ -311,19 +313,24 @@ impl App {
 
     fn save_config(&mut self) {
         if let Err(e) = self.config.save(&self.config_path) {
-            self.notice = Some((false, e));
+            self.fault(e);
         }
     }
 
     fn save_queue(&mut self) {
         if let Err(e) = self.queue.save(&self.queue_path) {
-            self.notice = Some((false, e));
+            self.fault(e);
         }
+    }
+
+    fn fault(&mut self, text: String) {
+        log::error!("{text}");
+        self.notice = Some((false, text));
     }
 
     fn log(&mut self, record: Record) {
         if let Err(e) = farm::append(&self.history_path, &record) {
-            self.notice = Some((false, e));
+            self.fault(e);
         }
         self.history.push(record);
     }
@@ -339,7 +346,7 @@ impl App {
                 self.notice = Some((true, format!("{name} is queued")));
                 self.save_queue();
             }
-            Err(e) => self.notice = Some((false, e)),
+            Err(e) => self.fault(e),
         }
     }
 
@@ -358,6 +365,7 @@ impl App {
                     self.save_queue();
                 }
                 Event::Interrupted(job, why) => {
+                    log::warn!("{} interrupted on {name}: {why}", job.name);
                     self.notice = Some((
                         false,
                         format!("{} is back at the top of the queue: {why}", job.name),
@@ -367,6 +375,7 @@ impl App {
                     self.save_queue();
                 }
                 Event::Refused(job, why) => {
+                    log::error!("{name} did not start {}: {why}", job.name);
                     self.notice =
                         Some((false, format!("{name} did not start {}: {why}", job.name)));
                     self.queue.jobs.insert(0, job);
@@ -378,6 +387,10 @@ impl App {
                         Outcome::Cancelled => format!("{} was cancelled on {name}", job.name),
                         Outcome::Failed => format!("{} failed on {name}: {reason}", job.name),
                     };
+                    match outcome {
+                        Outcome::Done | Outcome::Cancelled => log::info!("{said}"),
+                        Outcome::Failed => log::error!("{said}"),
+                    }
                     self.notice = Some((outcome == Outcome::Done, said));
                     self.log(Record::new(&job, &name, farm::unix(started), outcome, &reason));
                     self.queue.running.remove(&printer);
@@ -411,7 +424,10 @@ impl App {
             self.ejecting = None;
             self.notice = Some(match result {
                 Ok(said) => (true, said),
-                Err(said) => (false, said),
+                Err(said) => {
+                    log::error!("{said}");
+                    (false, said)
+                }
             });
         }
         let finished = self.copying.as_ref().and_then(|c| c.transfer.report().map(|r| (c, r)));
@@ -421,10 +437,14 @@ impl App {
             let fresh = report.copied.iter().filter(|c| c.fresh).count();
             let said = match (&report.failed, report.stopped) {
                 (Some(e), _) => {
-                    (false, format!("Copy to {label} failed after {} files: {e}", ids.len()))
+                    let said = format!("Copy to {label} failed after {} files: {e}", ids.len());
+                    log::error!("{said}");
+                    (false, said)
                 }
                 (None, true) => {
-                    (false, format!("Copy to {label} stopped after {} files", ids.len()))
+                    let said = format!("Copy to {label} stopped after {} files", ids.len());
+                    log::warn!("{said}");
+                    (false, said)
                 }
                 (None, false) => (
                     true,
@@ -818,6 +838,7 @@ impl App {
         let status = station.status();
         let refused = station.shared.lock().ok().and_then(|mut s| s.refused.take());
         if let Some(r) = refused {
+            log::error!("{}: {r}", config.title());
             self.notice = Some((false, format!("{}: {r}", config.title())));
         }
         let state = status.state();
@@ -1021,6 +1042,7 @@ impl App {
         let samples = station.shared.lock().map(|s| heater_series(&s.samples)).unwrap_or_default();
         let refused = station.shared.lock().ok().and_then(|mut s| s.refused.take());
         if let Some(r) = refused {
+            log::error!("{}: {r}", config.title());
             self.notice = Some((false, format!("{}: {r}", config.title())));
         }
         let state = status.state();
@@ -1379,7 +1401,10 @@ impl App {
                     let what = d.firmware.or(d.machine).unwrap_or_else(|| "a printer".into());
                     (true, format!("{what} answered at {} baud", d.baud))
                 }
-                Err(e) => (false, e),
+                Err(e) => {
+                    log::error!("detect: {e}");
+                    (false, e)
+                }
             });
         }
         let mut save = false;
@@ -2147,10 +2172,14 @@ impl App {
                         }
                     }
                     Some(Delete::Stick(path, n)) => {
-                        self.notice = Some(match std::fs::remove_file(&path) {
+                        let said = match std::fs::remove_file(&path) {
                             Ok(()) => (true, format!("{n} is deleted")),
-                            Err(e) => (false, format!("{n}: {e}")),
-                        });
+                            Err(e) => {
+                                log::error!("delete {}: {e}", path.display());
+                                (false, format!("{n}: {e}"))
+                            }
+                        };
+                        self.notice = Some(said);
                         files.listing = None;
                     }
                     None => {}
