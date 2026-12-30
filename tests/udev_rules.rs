@@ -34,21 +34,20 @@ fn udev_rules_verify_and_are_installed() {
     sorted.dedup();
     assert_eq!(sorted.len(), ids.len(), "duplicate ids");
 
-    if cfg!(target_os = "linux") {
-        if let Ok(out) = Command::new("udevadm").args(["verify", "--help"]).output() {
-            if out.status.success() {
-                let v = Command::new("udevadm")
-                    .args(["verify", "--no-style"])
-                    .arg(&rules_path)
-                    .output()
-                    .unwrap();
-                assert!(
-                    v.status.success(),
-                    "udevadm verify failed: {}",
-                    String::from_utf8_lossy(&v.stdout)
-                );
-            }
-        }
+    if cfg!(target_os = "linux")
+        && let Ok(out) = Command::new("udevadm").args(["verify", "--help"]).output()
+        && out.status.success()
+    {
+        let v = Command::new("udevadm")
+            .args(["verify", "--no-style"])
+            .arg(&rules_path)
+            .output()
+            .unwrap();
+        assert!(
+            v.status.success(),
+            "udevadm verify failed: {}",
+            String::from_utf8_lossy(&v.stdout)
+        );
     }
 
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();

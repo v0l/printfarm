@@ -6,13 +6,16 @@ All notable changes to printfarm are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.2.4] - 2026-12-23
+## [0.2.4] - 2026-12-30
 
 ### Fixed
 - printfarm starts again on a clean Arch install: the AUR package now depends on the window libraries it loads at run time.
 
 ### Added
 - Linux packages: a `.deb` and an AUR package, built from every release, with a desktop entry and icons.
+- Marlin printers on a USB serial adapter work on Linux without root or an extra group: the packages install a udev rule, and the `.tar.gz` carries it for you to copy.
+- printfarm now keeps a rotating log of startup, errors and what each printer is doing.
+- `printfarm log` prints the end of the log, shows where it is (`--path`) and sets how much is logged (`--level`).
 
 ## [0.2.3] - 2026-11-25
 
